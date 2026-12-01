@@ -14,7 +14,7 @@ This project forms part of my Networking and CCNA Foundations learning pathway.
 - Examine IPv4 addressing and subnet configuration.
 - Identify the default gateway and DHCP server.
 - Inspect DNS configuration and test name resolution.
-- Examine the ARP/neighbour table.
+- Examine the ARP and IPv4 neighbour table.
 - Understand the IPv4 routing table.
 - Test local and external connectivity.
 - Use traceroute to investigate the path towards an external destination.
@@ -46,12 +46,12 @@ The logical topology identified during the investigation:
                 ISP Network
                      |
              Home Router / Gateway
-                 192.168.1.1
+                  192.168.1.1
                      |
                    Wi-Fi
                      |
               Windows Computer
-                 192.168.1.134
+                  192.168.1.134
 ```
 
 The physical arrangement of the router and any separate optical network terminal (ONT) was not verified. This diagram represents the observed logical network path, not a confirmed physical installation.
@@ -61,6 +61,8 @@ The physical arrangement of the router and any separate optical network terminal
 # 5. Practical Investigation and Evidence
 
 All investigations were conducted using Windows PowerShell.
+
+MAC addresses and the original Wi-Fi network name have been omitted from this public documentation. The private IPv4 addresses have been retained because they are useful for demonstrating the actual network configuration and are not directly routable over the public Internet.
 
 ## 5.1 Network Adapter Discovery
 
@@ -173,7 +175,7 @@ Format-List Description,DHCPEnabled,DHCPServer,DHCPLeaseObtained,DHCPLeaseExpire
 
 The computer obtained its IPv4 configuration through DHCP.
 
-The DHCP server and default gateway shared the same address, indicating that the gateway device also provides DHCP services.
+The DHCP server and default gateway shared the same address. This strongly suggests that the gateway device also provides DHCP services, although its internal configuration was not independently inspected.
 
 The observed lease duration was approximately 24 hours.
 
@@ -183,8 +185,6 @@ The DHCP process follows the DORA sequence:
 2. Offer
 3. Request
 4. Acknowledge
-
-The router's internal DHCP configuration was not independently inspected.
 
 ## 5.5 DNS Configuration and Resolution
 
@@ -209,7 +209,7 @@ These addresses correspond to Cloudflare and Google Public DNS.
 Resolve-DnsName cisco.com -Type A -Server 1.1.1.1
 ```
 
-Observed result:
+**Observed result:**
 
 ```text
 Name:    cisco.com
@@ -244,9 +244,13 @@ Remaining TTL: 416 seconds
 
 DNS resolution was successful.
 
-The explicit query demonstrated successful resolution through the specified Cloudflare resolver. The default query may have been answered from the local cache, so it does not independently establish which configured DNS server answered.
+The explicit query demonstrated successful resolution through the specified Cloudflare resolver.
 
-## 5.6 ARP and Neighbour Discovery
+The default query may have been answered from the local cache, so it does not independently establish which configured DNS server answered.
+
+The DNS cache confirms that a result was stored locally, but does not identify which resolver originally supplied it.
+
+## 5.6 ARP and IPv4 Neighbour Table
 
 **Command:**
 
@@ -268,7 +272,9 @@ The table also contained broadcast and multicast entries.
 
 **Analysis:**
 
-The Windows neighbour table associates IPv4 addresses with link-layer addresses for local network communication.
+The Windows IPv4 neighbour table associates local IPv4 addresses with their corresponding link-layer addresses.
+
+For IPv4, this address-resolution function is performed by the Address Resolution Protocol (ARP).
 
 The gateway's entry was initially shown as Reachable.
 
@@ -277,6 +283,8 @@ The other local address appeared with changing neighbour states during the inves
 Neighbour states are dynamic. A Stale entry does not mean that a device is offline.
 
 For destinations outside the local subnet, the computer normally resolves the MAC address of its default gateway rather than the MAC address of the remote Internet destination.
+
+IPv6 uses a separate mechanism called Neighbour Discovery Protocol (NDP), which was not investigated in this project.
 
 ## 5.7 Interface Metrics and DHCP Status
 
@@ -302,7 +310,9 @@ The physical Ethernet adapter had a lower interface metric than Wi-Fi but was di
 
 Therefore, the lower metric alone did not make Ethernet the active connection.
 
-Windows route selection considers destination prefixes and route metrics. The longest-prefix match is considered before route metric comparisons.
+Windows route selection first considers the longest matching destination prefix. Where routes have the same prefix length, their effective metrics are compared. The effective metric incorporates the route metric and interface metric.
+
+This explains why the disconnected Ethernet interface was not being used despite its lower interface metric.
 
 ## 5.8 IPv4 Routing Table
 
@@ -390,25 +400,29 @@ tracert -4 1.1.1.1
 
 **Observed route:**
 
-| Hop | Address | Interpretation |
+| Hop | Address classification | Interpretation |
 |---|---|---|
 | 1 | `192.168.1.1` | Home gateway |
 | 2 | `10.0.29.76` | Private IPv4 address |
 | 3 | `172.16.16.129` | Private IPv4 address |
 | 4 | `10.220.123.84` | Private IPv4 address |
 | 5 | `10.221.225.95` | Private IPv4 address |
-| 6 | `82.77.228.116` | Public IPv4 address |
-| 7 | `172.68.92.10` | Public IPv4 address |
-| 8 | `172.68.92.21` | Public IPv4 address |
+| 6 | Public IPv4 address | Intermediate upstream hop |
+| 7 | Public IPv4 address | Intermediate upstream hop |
+| 8 | Public IPv4 address | Intermediate upstream hop |
 | 9 | `1.1.1.1` | Destination |
 
 The trace completed successfully in nine hops.
+
+The intermediate public IP addresses have been omitted from this public documentation.
 
 **Analysis:**
 
 The first hop was the home gateway.
 
 Several intermediate hops used private IPv4 address ranges, consistent with internal upstream network infrastructure.
+
+The subsequent public IPv4 hops indicated progression through the upstream network towards the destination.
 
 The final destination, `1.1.1.1`, was reached successfully.
 
@@ -533,7 +547,7 @@ It identifies responding Layer 3 hops along a network path.
 - IPv4 addressing and subnetting.
 - DHCP configuration and lease inspection.
 - DNS configuration and name resolution.
-- ARP and neighbour discovery.
+- ARP and IPv4 neighbour-table interpretation.
 - Routing table interpretation.
 - Interface metrics.
 - ICMP connectivity testing.
@@ -559,13 +573,13 @@ It did not include:
 
 The findings describe the information observable from the Windows computer during the investigation. They do not establish the complete configuration or physical architecture of the home network.
 
-Sensitive information, including the original Wi-Fi network name and MAC addresses, has been anonymised or omitted from this public documentation.
+Sensitive information, including the original Wi-Fi network name and MAC addresses, has been omitted from this public documentation.
 
 # 10. Lessons Learned and Conclusion
 
 This project connected networking theory with observable behaviour on a real home LAN.
 
-It provided practical experience investigating IPv4 addressing, subnetting, DHCP, DNS, neighbour discovery, routing and connectivity.
+It provided practical experience investigating IPv4 addressing, subnetting, DHCP, DNS, ARP, routing and connectivity.
 
 It also demonstrated the importance of interpreting diagnostic results carefully rather than treating a failed test as definitive evidence of a network failure.
 
@@ -583,4 +597,3 @@ It provides a practical foundation for further CCNA exercises involving:
 **Project status:** Completed
 
 **Learning pathway:** Networking and CCNA Foundations
-
